@@ -17,6 +17,7 @@
     --shadow-win:0 24px 60px rgba(15,23,42,.22);
     --shadow-card:0 1px 2px rgba(15,23,42,.04),0 4px 14px rgba(15,23,42,.06);
     --actionbar:rgba(255,255,255,.94);
+    --st-dup:#eb6834;--st-unused:#6250d6;
     color-scheme:light;
   }
   :root[data-theme="dark"]{
@@ -28,6 +29,7 @@
     --t-ren-bg:rgba(249,115,22,.16);--t-ren:#fb923c;--t-arc-bg:rgba(99,102,241,.2);--t-arc:#a5b4fc;--t-del-bg:rgba(239,68,68,.16);--t-del:#f87171;--t-keep-bg:#1c2842;--t-keep:#c5cfe1;
     --shadow-win:0 24px 60px rgba(0,0,0,.5);--shadow-card:0 1px 2px rgba(0,0,0,.2),0 4px 14px rgba(0,0,0,.18);
     --actionbar:rgba(20,29,48,.94);
+    --st-dup:#d95926;--st-unused:#9085e9;
     color-scheme:dark;
   }
   *{box-sizing:border-box;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif}
@@ -129,6 +131,26 @@
   .legend-row{display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:12.5px;border-top:1px solid var(--line)}
   .legend-row .sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
   .legend-row b{margin-left:auto}
+  /* dashboard: partition bars and drill-down (click any part to open its report) */
+  .pbar{display:flex;gap:2px;height:20px;margin:4px 16px 12px;background:var(--panel)}
+  .pbar>*{display:block;height:100%;min-width:4px;border:0;padding:0;border-radius:2px}
+  .pbar>:first-child{border-radius:4px 2px 2px 4px}.pbar>:last-child{border-radius:2px 4px 4px 2px}.pbar>:only-child{border-radius:4px}
+  .pbar .rest{background:var(--track)}
+  .legend-row .sw.rest{background:var(--track);box-shadow:inset 0 0 0 1px var(--line-2)}
+  .focus-panel.folder .expl-foot{display:none}
+  [data-nav]{cursor:pointer;transition:background .12s}
+  .legend-row[data-nav]:hover,.mini-row[data-nav]:hover{background:var(--soft)}
+  .pbar [data-nav]:hover{filter:brightness(1.12)}
+  .kpi[data-nav]:hover{border-color:var(--line-2);box-shadow:0 6px 18px rgba(15,23,42,.10)}
+  [data-nav]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .go-chev{color:var(--muted);font-size:15px;line-height:1;margin-left:2px}
+  .stack-col{display:flex;flex-direction:column;gap:16px}
+  .focusbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;background:var(--info-bg);border:1px solid var(--info-line);border-radius:12px;padding:9px 14px;margin-bottom:12px}
+  .focusbar b{color:var(--ink)}
+  .focus-panel{border:1px solid var(--info-line);border-radius:12px;padding:14px 16px;margin:14px 0 4px;background:var(--panel-2)}
+  .focus-panel h3{margin:0 0 10px;font-size:14px}
+  .tbl tr.focus td{background:var(--info-bg)}
+  @media print{.focusbar{display:none}}
   .mini-row{display:flex;align-items:center;gap:12px;padding:10px 16px;font-size:12.5px;border-top:1px solid var(--line)}
   .mini-row .nm{flex:1;min-width:0}
   .mini-row .nm div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -204,6 +226,10 @@
   .seg button+button{border-left:1px solid var(--line)}
   .seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
   .seg button .n{opacity:.75;font-weight:700;margin-left:5px}
+  .seg.multi{flex-wrap:wrap}
+  .seg.multi button{border-left:none;border-right:1px solid var(--line)}
+  .cat-row .bar{max-width:120px}
+  .tools.sub{margin-top:-6px}
   .formula{font-family:Consolas,monospace;font-size:11px;color:var(--muted);padding:12px 14px 0;text-align:center;line-height:1.7}
 
   /* RECOMMENDATIONS */
@@ -500,7 +526,8 @@
     {root:'Documents',path:'Documents\\My Music',reason:'No read permission — folder skipped'},
     {root:'Downloads',path:'Downloads\\desktop.ini',reason:'System file attribute'},
     {root:'Downloads',path:'Downloads\\Photos\\Thumbs.db',reason:'Hidden system file'},
-    {root:'Desktop',path:'Desktop\\desktop.ini',reason:'System file attribute'}
+    {root:'Desktop',path:'Desktop\\desktop.ini',reason:'System file attribute'},
+    {root:'Desktop',path:'Desktop\\Shared_Budget_2026.xlsx',reason:'Online-only cloud file — not stored on this PC'}
   ];
   const excludedFor=roots=>EXCLUDED.filter(e=>roots.includes(e.root));
   const CANDIDATES=[
@@ -522,6 +549,15 @@
   const tokens=n=>baseName(n).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/(\d)([A-Za-z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const meaningful=t=>/^[a-z]{3,}$/.test(t)&&!GENERIC.has(t);
   const collKey=n=>baseName(n).toLowerCase().replace(/\s*-\s*copy\b/g,'').replace(/\(\d+\)/g,'').replace(/[^a-z0-9]/g,'');
+  /* file categories — assigned from the file extension only (metadata) */
+  const CATS={doc:{label:'Documents',icon:'📄',ext:['doc','docx','pdf','xls','xlsx','ppt','pptx','txt','csv','odt','rtf']},
+    img:{label:'Images',icon:'🖼️',ext:['jpg','jpeg','png','gif','bmp','heic','webp']},
+    vid:{label:'Videos',icon:'🎞️',ext:['mp4','mov','avi','mkv','wmv']},
+    aud:{label:'Audio',icon:'🎵',ext:['mp3','wav','m4a','flac']},
+    arc:{label:'Archives',icon:'🗃️',ext:['zip','rar','7z']},
+    oth:{label:'Others',icon:'🧩',ext:[]}};
+  const CAT_ORDER=['doc','img','vid','aud','arc','oth'];
+  const catOf=name=>{ const e=extOf(name); return CAT_ORDER.find(k=>CATS[k].ext.includes(e))||'oth'; };
   const depthOf=dir=>dir.split('\\').length;
   const rootOf=f=>f.dir.split('\\')[0];
   const fullPath=f=>ROOT+'\\'+f.dir+'\\'+f.name;
@@ -533,7 +569,7 @@
 
   /* ================= STATE ================= */
   const SKEY='clutterscope.settings.v2';
-  function loadSettings(){ const d={theme:'light',recMode:'auto'}; try{ return {...d,...JSON.parse(localStorage.getItem(SKEY)||'{}')}; }catch(e){ return d; } }
+  function loadSettings(){ const d={theme:'light',recMode:'auto',prio:[],protect:[]}; try{ return {...d,...JSON.parse(localStorage.getItem(SKEY)||'{}')}; }catch(e){ return d; } }
   function saveSettings(){ try{ localStorage.setItem(SKEY,JSON.stringify(settings)); }catch(e){} }
   let settings=loadSettings();
   let FS=[];                       // simulated file system — persists across scans; actions change it
@@ -541,7 +577,7 @@
   let LOG=[], batchSeq=0;
   let sugg={};                     // edited rename suggestions by file id
   let page='dashboard';
-  const ui={afTab:'files',q:'',risk:'all',sort:'score',open:new Set(),cmTab:'dups',sel:new Set(),rpt:'findability',histFilter:'all',recSel:new Set(),showDismissed:false,rptAll:false,inc:{},skip:new Set(),names:{},lastAuto:null};
+  const ui={afTab:'files',q:'',risk:'all',sort:'score',open:new Set(),cmTab:'dups',sel:new Set(),rpt:'findability',histFilter:'all',rptFocus:null,cat:'all',recCat:'all',recSel:new Set(),showDismissed:false,rptAll:false,inc:{},skip:new Set(),names:{},lastAuto:null};
   let scanState='idle', pendingRoots=['Documents','Downloads','Desktop'];
 
   function resetFS(){
@@ -571,7 +607,7 @@
   function scoreFiles(act){
     const byKey={}, byDir={}, byHash={};
     act.forEach(f=>{ const k=collKey(f.name); (byKey[k]=byKey[k]||[]).push(f); (byDir[f.dir]=byDir[f.dir]||[]).push(f); if(f.h)(byHash[f.h]=byHash[f.h]||[]).push(f); });
-    act.forEach(f=>{ f.dupCopy=false; f.dupOf=null; f.copies=[]; });
+    act.forEach(f=>{ f.dupCopy=false; f.dupOf=null; f.copies=[]; f.cat=catOf(f.name); f.prot=settings.protect.includes(f.cat); });
     Object.values(byHash).forEach(g=>{ if(g.length<2) return;
       const orig=[...g].sort((a,b)=>depthOf(a.dir)-depthOf(b.dir)||collKey(a.name).length-collKey(b.name).length||a.name.length-b.name.length)[0];
       g.forEach(f=>{ if(f!==orig){ f.dupCopy=true; f.dupOf=orig; orig.copies.push(f); } }); });
@@ -607,16 +643,28 @@
   // deterministic action mapping (R1–R5)
   function mapAction(f){
     if(f.status==='kept') return {a:null,rule:'—',why:'Kept by user'};
+    if(f.dupCopy&&f.prot) return {a:'keep',rule:'R1',why:'Duplicate of '+f.dupOf.name+' — '+CATS[f.cat].label.toLowerCase()+' are protected in your preferences, so it is not deleted'};
     if(f.dupCopy) return {a:'delete',rule:'R1',why:'Identical content to '+f.dupOf.name+' (SHA-256 match) — keep the original'};
     if(f.conf<CONF_MIN) return {a:'keep',rule:'R2',why:'Prediction confidence '+Math.round(f.conf*100)+'% is below '+CONF_MIN*100+'% — no action by default'};
     if(f.risk!=='F'&&f.naming) return {a:'rename',rule:'R3',why:'Predicted '+RISK[f.risk].label+'; '+namingIssue(f)};
-    if(f.unused) return {a:'archive',rule:'R4',why:'Not opened or modified for '+f.u+' months (≥ '+UNUSED_MONTHS+')'};
+    if(f.unused&&!f.prot) return {a:'archive',rule:'R4',why:'Not modified for '+f.u+' months (≥ '+UNUSED_MONTHS+')'};
+    if(f.prot&&f.unused) return {a:'keep',rule:'R5',why:'Unused for '+f.u+' months, but '+CATS[f.cat].label.toLowerCase()+' are protected in your preferences — not archived'};
     return {a:'keep',rule:'R5',why:f.ind.length?'Findable despite minor indicators':'No issues detected'};
   }
   function namingIssue(f){ const c=f.comp, p=[];
     if(c.d===0) p.push('no descriptive words'); else if(c.d<1) p.push('only one descriptive word');
     if(c.c<1) p.push(c.col.length+' similar filename'+(c.col.length>1?'s':'')); return p.join(', ')||'weak filename'; }
   const RISK={F:{label:'Findable',cls:'good',color:'#16a34a'},U:{label:'Uncertain',cls:'fair',color:'#f59e0b'},L:{label:'Likely Lost',cls:'poor',color:'#ef4444'}};
+  const RISK_RANK={L:0,U:1,F:2};
+  const prioRank=f=>settings.prio.includes(f.cat)?0:1;
+  const byPriority=(a,b)=>prioRank(a)-prioRank(b)||RISK_RANK[a.risk]-RISK_RANK[b.risk]||b.mb-a.mb;
+  const catLabel=k=>CATS[k].icon+' '+CATS[k].label;
+  const catCounts=list=>{ const c={all:list.length}; list.forEach(f=>c[f.cat]=(c[f.cat]||0)+1); return c; };
+  // file-type filter (File Analysis, Recommendations)
+  function catFilter(cur,counts,fn){ return '<div class="seg" role="group" aria-label="File type">'+[['all','All types',counts.all]].concat(CAT_ORDER.filter(k=>counts[k]).map(k=>[k,catLabel(k),counts[k]]))
+    .map(r=>'<button aria-pressed="'+(cur===r[0])+'" onclick="'+fn+'(\''+r[0]+'\')">'+r[1]+'<span class="n">'+r[2]+'</span></button>').join('')+'</div>'; }
+  function setAfCat(k){ ui.cat=k; renderAnalysis(); }
+  function setRecCat(k){ ui.recCat=k; renderRecs(); }
   const fBand=s=>s>=70?'good':s>=45?'fair':'poor';
   const fColor=s=>s>=70?'#16a34a':s>=45?'#f59e0b':'#ef4444';
   const cBand=s=>s<=30?{cls:'good',label:'Low'}:s<=60?{cls:'fair',label:'Moderate'}:{cls:'poor',label:'High'};
@@ -680,51 +728,90 @@
   }
   function render(){ ({dashboard:renderDashboard,scan:renderScan,analysis:renderAnalysis,recs:renderRecs,
     history:renderHistory,reports:renderReports,settings:renderSettings})[page](); }
-  document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>go(n.dataset.page)));
+  document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>{ ui.rptFocus=null; go(n.dataset.page); }));
 
   /* ================= DASHBOARD ================= */
-  const kpi=(ic,l,v,s,to,color)=>'<div class="card kpi"><div class="kl">'+ic+' '+l+'</div><div class="kv"'+(color?' style="color:'+color+'"':'')+'>'+v+'</div><div class="ks">'+s+'</div></div>';
+  // Dashboard = simplified summary. Every card, bar segment and row carries data-nav and opens the matching
+  // detailed report (adviser, Oct 2026): "rpt:<report>[:<focus>[:<arg>]]" or a page name.
+  const nav=(to,label)=>' data-nav="'+to+'" role="button" tabindex="0" aria-label="'+esc(label)+'"';
+  const chev='<span class="go-chev" aria-hidden="true">›</span>';
+  const kpi=(ic,l,v,s,to,color)=>'<div class="card kpi"'+nav(to,l+': open details')+'><div class="kl">'+ic+' '+l+'</div><div class="kv"'+(color?' style="color:'+color+'"':'')+'>'+v+'</div><div class="ks">'+s+'</div></div>';
   function renderDashboard(){
     const st=stats(), rc=recCounts(st), P=$('dashboard');
+    const pct=c=>st.n?Math.round(c/st.n*100):0;
     const riskRow=k=>{const r=RISK[k], c=st.risk[k];
-      return '<div class="legend-row"><span class="sw" style="background:'+r.color+'"></span>'+r.label+'<span class="muted" style="font-size:11.5px">'+
-        ({F:'likely to be found',U:'may be hard to find',L:'likely to be lost'})[k]+'</span><b>'+c+' <span class="muted" style="font-weight:600">('+(st.n?Math.round(c/st.n*100):0)+'%)</span></b></div>';};
+      return '<div class="legend-row"'+nav('rpt:risk:risk:'+k,r.label+' files: open in the Retrieval-Risk Report')+'><span class="sw" style="background:'+r.color+'"></span>'+r.label+'<span class="muted" style="font-size:11.5px">'+
+        ({F:'likely to be found',U:'may be hard to find',L:'likely to be lost'})[k]+'</span><b>'+c+' <span class="muted" style="font-weight:600">('+pct(c)+'%)</span></b>'+chev+'</div>';};
+    // storage partition (sizes in MB): duplicate copies, unused files that are not copies, everything else
+    const unusedMB=st.unused.filter(f=>!f.dupCopy).reduce((a,f)=>a+f.mb,0), restMB=Math.max(0,st.totalMB-st.dupMB-unusedMB);
+    const w=mb=>st.totalMB?(mb/st.totalMB*100).toFixed(2)+'%':'0%';
+    const seg=(mb,color,to,label)=>mb>0?'<span style="width:'+w(mb)+';background:'+color+'"'+nav(to,label)+' title="'+esc(label)+'"></span>':'';
+    const stRow=(color,label,mb,to,hint)=>'<div class="legend-row"'+(to?nav(to,label+': open in the Clutter Report'):'')+'><span class="sw'+(color==='rest'?' rest"':'" style="background:'+color+'"')+'></span>'+label+
+      '<span class="muted" style="font-size:11.5px">'+hint+'</span><b>'+fmtMB(mb)+' <span class="muted" style="font-weight:600">('+(st.totalMB?Math.round(mb/st.totalMB*100):0)+'%)</span></b>'+(to?chev:'<span class="go-chev" style="visibility:hidden">›</span>')+'</div>';
     const worst=[...st.act].sort((a,b)=>a.score-b.score).slice(0,5);
+    const byCat=CAT_ORDER.map(k=>{ const fs=st.act.filter(f=>f.cat===k); return {k,n:fs.length,mb:fs.reduce((a,f)=>a+f.mb,0),risk:fs.filter(f=>f.risk!=='F').length}; }).filter(c=>c.n).sort((a,b)=>b.mb-a.mb);
+    const prefNote=settings.prio.length?'listed first: '+settings.prio.map(k=>CATS[k].label).join(', '):'size · at-risk files';
     const bandLabel={good:'Good',fair:'Fair',poor:'Poor'}[fBand(st.avgF)];
     P.innerHTML=
       '<div class="hello"><div><h2>Welcome back 👋</h2><p>Last scan '+fmtDT(S.date)+' · '+S.roots.map(r=>ROOT+'\\'+r).join(', ')+'</p></div>'+
       '</div>'+
+      '<p class="muted" style="font-size:12px;margin:6px 2px 0">A summary of your latest scan. Click any card, bar or row to open its detailed report.</p>'+
       '<div class="kpis">'+
-        kpi('📁','Files scanned',st.n,plural(st.folders,'folders')+' · '+fmtMB(st.totalMB),'analysis')+
-        kpi('🎯','Avg findability',Math.round(st.avgF)+'<span style="font-size:13px;color:var(--muted)"> /100</span>','<span class="pill '+fBand(st.avgF)+'">'+bandLabel+'</span>','analysis',fColor(st.avgF))+
-        kpi('⚠️','At-risk files',st.risk.U+st.risk.L,st.risk.L+' likely lost · '+st.risk.U+' uncertain','analysis','#ef4444')+
-        kpi('🗂️','Duplicate files',st.dupCopies.length,fmtMB(st.dupMB)+' recoverable','recs')+
-        kpi('🕓','Unused files',st.unused.length,'untouched ≥ '+UNUSED_MONTHS+' months','recs')+
+        kpi('📁','Files scanned',st.n,plural(st.folders,'folders')+' · '+fmtMB(st.totalMB),'rpt:findability')+
+        kpi('🎯','Avg findability',Math.round(st.avgF)+'<span style="font-size:13px;color:var(--muted)"> /100</span>','<span class="pill '+fBand(st.avgF)+'">'+bandLabel+'</span>','rpt:findability',fColor(st.avgF))+
+        kpi('⚠️','At-risk files',st.risk.U+st.risk.L,st.risk.L+' likely lost · '+st.risk.U+' uncertain','rpt:risk','#ef4444')+
+        kpi('🗂️','Duplicate files',st.dupCopies.length,fmtMB(st.dupMB)+' recoverable','rpt:clutter:dups')+
+        kpi('🕓','Unused files',st.unused.length,'not modified ≥ '+UNUSED_MONTHS+' months','rpt:clutter:unused')+
         kpi('💡','Recommended actions',rc.changes,rc.rename+' rename · '+rc.archive+' archive · '+rc.delete+' delete','recs','var(--accent)')+
       '</div>'+
       '<div class="grid2">'+
-        '<div class="card"><div class="card-h">Retrieval risk distribution<span class="aside">ML prediction</span></div>'+
-          '<div class="stack">'+['F','U','L'].map(k=>'<i style="width:'+(st.n?st.risk[k]/st.n*100:0)+'%;background:'+RISK[k].color+'" title="'+RISK[k].label+'"></i>').join('')+'</div>'+
-          riskRow('F')+riskRow('U')+riskRow('L')+'</div>'+
-        '<div class="card"><div class="card-h">Most cluttered folders<span class="aside">higher = more cluttered</span></div>'+
-          FOLDERS.slice(0,5).map(fo=>'<div class="mini-row"><div class="nm"><div class="mono" style="font-size:12px" title="'+esc(ROOT+'\\'+fo.dir)+'">'+esc(shortDir(fo.dir))+'</div><small>'+plural(fo.n,'files')+' · depth '+fo.dep+'</small></div>'+
-            '<div class="bar" style="max-width:110px"><i style="width:'+fo.clutter+'%;background:'+cColor(fo.clutter)+'"></i></div>'+clutterPill(fo.clutter)+'</div>').join('')+
-          '<div class="card-foot"><button class="link" onclick="ui.afTab=\'folders\';go(\'analysis\')">View all folders →</button></div></div>'+
+        '<div class="stack-col">'+
+          '<div class="card"><div class="card-h">Retrieval risk distribution<span class="aside">ML prediction · '+plural(st.n,'files')+'</span></div>'+
+            '<div class="pbar">'+['F','U','L'].map(k=>st.risk[k]?'<span style="width:'+(st.risk[k]/st.n*100).toFixed(2)+'%;background:'+RISK[k].color+'"'+nav('rpt:risk:risk:'+k,RISK[k].label+': '+st.risk[k]+' files ('+pct(st.risk[k])+'%)')+' title="'+RISK[k].label+': '+st.risk[k]+' files ('+pct(st.risk[k])+'%)"></span>':'').join('')+'</div>'+
+            riskRow('F')+riskRow('U')+riskRow('L')+'</div>'+
+          '<div class="card"><div class="card-h">Storage breakdown<span class="aside">'+fmtMB(st.totalMB)+' scanned</span></div>'+
+            '<div class="pbar">'+seg(st.dupMB,'var(--st-dup)','rpt:clutter:dups','Duplicate copies: '+fmtMB(st.dupMB))+seg(unusedMB,'var(--st-unused)','rpt:clutter:unused','Unused '+UNUSED_MONTHS+'+ months: '+fmtMB(unusedMB))+
+              (restMB>0?'<span class="rest" style="width:'+w(restMB)+'" title="Everything else: '+fmtMB(restMB)+'"></span>':'')+'</div>'+
+            stRow('var(--st-dup)','Duplicate copies',st.dupMB,'rpt:clutter:dups','freed after emptying the Recycle Bin')+
+            stRow('var(--st-unused)','Unused files',unusedMB,'rpt:clutter:unused','not modified in '+UNUSED_MONTHS+'+ months')+
+            stRow('rest','Everything else',restMB,null,'in use')+'</div>'+
+        '</div>'+
+        '<div class="stack-col"><div class="card"><div class="card-h">Most cluttered folders<span class="aside">higher = more cluttered</span></div>'+
+          FOLDERS.slice(0,5).map((fo,i)=>'<div class="mini-row"'+nav('rpt:clutter:folder:'+i,'Folder '+ROOT+'\\'+fo.dir+', clutter '+fo.clutter+': open in the Clutter Report')+'><div class="nm"><div class="mono" style="font-size:12px" title="'+esc(ROOT+'\\'+fo.dir)+'">'+esc(shortDir(fo.dir))+'</div><small>'+plural(fo.n,'files')+' · depth '+fo.dep+'</small></div>'+
+            '<div class="bar" style="max-width:110px"><i style="width:'+fo.clutter+'%;background:'+cColor(fo.clutter)+'"></i></div>'+clutterPill(fo.clutter)+chev+'</div>').join('')+
+          '<div class="card-foot"><button class="link" data-nav="rpt:clutter">View all folders in the Clutter Report →</button></div></div>'+
+        '<div class="card"><div class="card-h">By file type<span class="aside">'+esc(prefNote)+'</span></div>'+
+          byCat.map(c=>'<div class="mini-row cat-row"'+nav('af:cat:'+c.k,CATS[c.k].label+': open in File Analysis')+'><div class="nm"><div>'+catLabel(c.k)+' <small style="display:inline">· '+plural(c.n,'files')+' · '+c.risk+' at risk</small>'+(settings.protect.includes(c.k)?' <span class="pill safe" title="Protected in your preferences">🛡 Protected</span>':'')+'</div></div>'+
+            '<div class="bar"><i style="width:'+(st.totalMB?c.mb/st.totalMB*100:0).toFixed(1)+'%;background:var(--accent)"></i></div><b style="white-space:nowrap">'+fmtMB(c.mb)+'</b>'+chev+'</div>').join('')+
+          '<div class="card-foot">Grouped by file extension · set preferred and protected types in Settings</div></div></div>'+
       '</div>'+
       '<div class="grid2">'+
         '<div class="card"><div class="card-h">Files most at risk</div>'+
-          worst.map(f=>'<div class="mini-row"><div class="nm"><div>'+esc(f.name)+'</div><small>'+esc(shortDir(f.dir))+'</small></div>'+scorePill(f.score)+'<span style="white-space:nowrap">'+riskPill(f)+'</span></div>').join('')+
-          '<div class="card-foot"><button class="link" onclick="ui.risk=\'L\';ui.afTab=\'files\';go(\'analysis\')">View likely-lost files →</button></div></div>'+
+          worst.map(f=>'<div class="mini-row"'+nav('rpt:risk:file:'+f.id,f.name+': open in the Retrieval-Risk Report')+'><div class="nm"><div>'+esc(f.name)+'</div><small>'+esc(shortDir(f.dir))+'</small></div>'+scorePill(f.score)+'<span style="white-space:nowrap">'+riskPill(f)+'</span>'+chev+'</div>').join('')+
+          '<div class="card-foot"><button class="link" data-nav="rpt:risk:risk:L">View likely-lost files in the Retrieval-Risk Report →</button></div></div>'+
         '<div class="card"><div class="card-h">Recommended actions</div>'+
-          [['rename','Rename unclear filenames','recs'],['delete','Delete duplicate copies (to Recycle Bin)','dups'],['archive','Archive unused files','unused'],['keep','Keep — low confidence or no change needed','recs']].map(r=>
-            '<div class="mini-row">'+actTag(r[0])+'<div class="nm"><div>'+r[1]+'</div></div><b>'+rc[r[0]]+'</b></div>').join('')+
+          [['rename','Rename unclear filenames'],['delete','Delete duplicate copies (to Recycle Bin)'],['archive','Archive unused files'],['keep','Keep — low confidence or no change needed']].map(r=>
+            '<div class="mini-row"'+nav('recs',r[1]+': open Recommendations')+'>'+actTag(r[0])+'<div class="nm"><div>'+r[1]+'</div></div><b>'+rc[r[0]]+'</b>'+chev+'</div>').join('')+
           '<div class="card-foot">Mapped from predicted risk and detected indicators by fixed rules (R1–R5).</div></div>'+
       '</div>';
   }
+  // drill-down: Dashboard → the matching report, focused on what was clicked
+  function openNav(to){
+    if(to.startsWith('af:cat:')){ ui.afTab='files'; ui.cat=to.slice(7); ui.risk='all'; ui.q=''; go('analysis'); return; }
+    if(!to.startsWith('rpt:')){ go(to); return; }
+    const [,k,type,arg]=to.split(':');
+    ui.rptFocus=!type?null:type==='folder'?{type,dir:FOLDERS[+arg].dir}:type==='file'?{type,id:+arg}:type==='risk'?{type,k:arg}:{type};
+    ui.rpt=k; ui.rptAll=false; go('reports');
+    // scroll only when the target sits below the first screen, so the "Opened from the Dashboard" bar stays in view
+    requestAnimationFrame(()=>{ const el=document.querySelector('#reports [data-focus-target]'), sc=$('scroll'); if(!el) return;
+      const top=el.getBoundingClientRect().top-sc.getBoundingClientRect().top; if(top>sc.clientHeight*0.6) sc.scrollTop+=top-16; });
+  }
+  $('dashboard').addEventListener('click',e=>{ const el=e.target.closest('[data-nav]'); if(el) openNav(el.dataset.nav); });
+  $('dashboard').addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-nav]')){ e.preventDefault(); openNav(e.target.dataset.nav); } });
 
   /* ================= SCAN ================= */
   let scanTimer=null;
-  const STEPS=['Scan files & extract metadata','Exclude system and application directories','Detect clutter indicators','Compute findability and clutter scores','Predict retrieval risk (ML classifier)','Generate recommended actions'];
+  const STEPS=['Scan files, extract metadata & assign file types','Exclude system and application directories','Detect clutter indicators','Compute findability and clutter scores','Predict retrieval risk (ML classifier)','Generate recommended actions'];
   function rootFiles(r){ return FS.filter(f=>rootOf(f)===r&&(f.status==='active'||f.status==='kept')); }
   function renderScan(){
     const P=$('scan');
@@ -745,12 +832,12 @@
         (pendingRoots.length?pendingRoots.map(r=>{const fs=rootFiles(r); return '<div class="folder-row"><div class="ic">📂</div><div class="path">'+esc(ROOT+'\\'+r)+'</div><div class="sz">'+plural(fs.length,'files')+' · '+fmtMB(fs.reduce((a,f)=>a+f.mb,0))+'</div><button class="x" onclick="removeRoot(\''+r+'\')" aria-label="Remove '+r+'" title="Remove">✕</button></div>';}).join('')
           :'<div class="empty" style="border-top:1px solid var(--line)">No folders selected. Add at least one folder to scan.</div>')+
         '<button class="add" onclick="openPicker()">＋ Add folder…</button>'+
-        '<div class="card-foot"><span>Reads file metadata only — contents are never opened</span><span class="spacer"></span><button class="btn primary" '+(pendingRoots.length?'':'disabled')+' onclick="startScan()">▶ Start scan</button></div></div>'+
+        '<div class="card-foot"><span>Local storage only · reads file metadata, never contents</span><span class="spacer"></span><button class="btn primary" '+(pendingRoots.length?'':'disabled')+' onclick="startScan()">▶ Start scan</button></div></div>'+
       '<div class="card"><div class="card-h">🛡️ Rule-based exclusions</div><ul class="rules">'+
         '<li>System directories (e.g. <span class="mono">C:\\Windows</span>)</li><li>Application directories (<span class="mono">Program Files</span>, <span class="mono">AppData</span>)</li>'+
-        '<li>Files with hidden or system attributes</li><li>Folders without read permission are skipped and logged</li></ul>'+
+        '<li>Files with hidden or system attributes</li><li>Online-only cloud files (OneDrive, Google Drive) — not stored on this PC</li><li>Folders without read permission are skipped and logged</li></ul>'+
         '<div class="card-h" style="padding-top:2px">🔍 Indicators detected</div><ul class="rules">'+
-        '<li>Duplicate files — identical SHA-256 content hash</li><li>Unused files — not used for ≥ '+UNUSED_MONTHS+' months</li>'+
+        '<li>Duplicate files — identical SHA-256 content hash</li><li>Unused files — not modified for ≥ '+UNUSED_MONTHS+' months</li>'+
         '<li>Folder depth — nested beyond '+DEPTH_MAX+' levels</li><li>Naming issues — generic names, no distinguishing terms, name collisions</li></ul>'+
         excludedLog()+'</div></div>';
   }
@@ -809,8 +896,9 @@
       html+='<label class="search"><span aria-hidden="true">🔍</span><input id="af-q" type="search" placeholder="Search name or path…" value="'+esc(ui.q)+'"></label>'+
         '<div class="seg" role="group" aria-label="Risk filter">'+[['all','All',st.n],['F','Findable',st.risk.F],['U','Uncertain',st.risk.U],['L','Likely Lost',st.risk.L]].map(r=>
           '<button aria-pressed="'+(ui.risk===r[0])+'" onclick="ui.risk=\''+r[0]+'\';renderAnalysis()">'+r[1]+'<span class="n">'+r[2]+'</span></button>').join('')+'</div>'+
-        '<select class="select" id="af-sort" aria-label="Sort"><option value="score">Lowest score first</option><option value="score-d">Highest score first</option><option value="name">Name A–Z</option><option value="conf">Lowest confidence</option></select></div>';
-      const rows=st.act.filter(f=>(ui.risk==='all'||f.risk===ui.risk)&&(!ui.q||(f.name+' '+f.dir).toLowerCase().includes(ui.q.toLowerCase())));
+        '<select class="select" id="af-sort" aria-label="Sort"><option value="score">Lowest score first</option><option value="score-d">Highest score first</option><option value="name">Name A–Z</option><option value="conf">Lowest confidence</option></select></div>'+
+        '<div class="tools sub">'+catFilter(ui.cat,catCounts(st.act),'setAfCat')+'</div>';
+      const rows=st.act.filter(f=>(ui.risk==='all'||f.risk===ui.risk)&&(ui.cat==='all'||f.cat===ui.cat)&&(!ui.q||(f.name+' '+f.dir).toLowerCase().includes(ui.q.toLowerCase())));
       rows.sort(ui.sort==='name'?(a,b)=>a.name.localeCompare(b.name):ui.sort==='score-d'?(a,b)=>b.score-a.score:ui.sort==='conf'?(a,b)=>a.conf-b.conf:(a,b)=>a.score-b.score);
       html+='<div class="card tbl-wrap"><table class="tbl"><thead><tr><th></th><th>File</th><th>Findability</th><th>Retrieval risk</th><th>Indicators</th><th>Recommended</th></tr></thead><tbody>'+
         (rows.length?rows.map(f=>{const o=ui.open.has('f'+f.id);
@@ -841,7 +929,7 @@
       comp('Name collisions (C)',FW.c*c.c,FW.c,c.col.length?'Similar to: '+c.col.slice(0,3).map(o=>esc(o.name)).join(', '):'No similar filenames')+
       comp('Path context (P)',FW.p*c.p,FW.p,c.dep+' level'+(c.dep>1?'s':'')+' deep'+(c.dep>DEPTH_MAX?' (beyond '+DEPTH_MAX+')':'')+(c.gdir?' · generic folder name in path':''))+
       '<div class="expl-foot"><span>Findability <b style="color:'+fColor(f.score)+'">'+f.score+'</b></span><span>Predicted retrieval risk '+riskPill(f)+'</span>'+
-      '<span>'+fmtMB(f.mb)+' · last used '+lastUsed(f)+'</span><span>'+actTag(f.rec.a)+' <span class="muted">'+f.rec.rule+': '+esc(f.rec.why)+'</span></span></div></div>';
+      '<span>'+catLabel(f.cat)+' · '+fmtMB(f.mb)+' · last modified '+lastUsed(f)+'</span><span>'+actTag(f.rec.a)+' <span class="muted">'+f.rec.rule+': '+esc(f.rec.why)+'</span></span></div></div>';
   }
   function explainFolder(fo){ const s=fo.sev;
     return '<div class="expl-grid">'+
@@ -857,7 +945,8 @@
     if(sugg[f.id]!=null) return sugg[f.id];
     let s=SUGGEST[f.name];
     if(!s){ const e=extOf(f.name), seg=f.dir.split('\\').filter(x=>!GENERIC_DIR.test(x)).pop()||'Files';
-      s=({docx:'Document',xlsx:'Spreadsheet',pdf:'Document',txt:'Notes',png:'Image',jpg:'Image',mp4:'Video',pptx:'Presentation'}[e]||'File')+'_'+seg.replace(/[^A-Za-z0-9]/g,'')+'_2026'+(e?'.'+e:''); }
+      const md=new Date(S.date.getTime()); md.setMonth(md.getMonth()-f.u);   // the file's own last-modified month
+      s=({docx:'Document',xlsx:'Spreadsheet',pdf:'Document',txt:'Notes',png:'Image',jpg:'Image',mp4:'Video',mov:'Video',pptx:'Presentation',zip:'Archive',exe:'Installer'}[e]||'File')+'_'+seg.replace(/[^A-Za-z0-9]/g,'')+'_'+md.getFullYear()+(e?'.'+e:''); }
     const taken=n=>scanned().some(o=>o!==f&&o.dir===f.dir&&o.name.toLowerCase()===n.toLowerCase());
     if(taken(s)){ const b=baseName(s), e=s.slice(b.length); let i=2; while(taken(b+'_'+i+e)) i++; s=b+'_'+i+e; }
     return s;
@@ -886,7 +975,7 @@
       const st=stats(), r=[];
       PLAN_ORDER.forEach(a=>{
         if(inc&&inc[a]===false) return;
-        st.recs.filter(f=>f.rec.a===a&&(a!=='keep'||f.rec.rule==='R2')&&!(inc&&ui.skip.has(opKey(a,f)))).forEach(f=>{
+        st.recs.filter(f=>f.rec.a===a&&(a!=='keep'||f.rec.rule==='R2')&&!(inc&&ui.skip.has(opKey(a,f)))&&!(inc&&ui.recCat!=='all'&&f.cat!==ui.recCat)).sort(byPriority).forEach(f=>{
           const op={a,f,round,rule:f.rec.rule,why:f.rec.why};   // reason captured now: later rounds rescore the file
           if(a==='rename'){   // unique name per folder across the whole batch
             let n=(inc&&ui.names[f.id])||suggestionFor(f); const b=baseName(n), e=n.slice(b.length);
@@ -923,9 +1012,9 @@
     return '<span>'+esc(f.name)+'</span><span class="muted"> · '+esc(shortDir(f.dir))+'</span>'+why;
   }
   function renderRecsAuto(){
-    const P=$('recs'), all=planAll(), st=stats();
+    const P=$('recs'), allOps=planAll(), st=stats(), vis=op=>ui.recCat==='all'||op.f.cat===ui.recCat, all=allOps.filter(vis);
     const ops=planAll(ui.inc), changes=ops.filter(op=>op.a!=='keep').length;
-    if(!all.length){
+    if(!allOps.length){
       const lb=ui.lastAuto, undoable=lb&&LOG.some(e=>e.batch===lb.batch&&canUndo(e));
       P.innerHTML='<div class="card done-card"><span class="big">✅</span><div><h3>No recommendations left</h3><p>'+
         (lb?'Applied '+plural(lb.n,'recommended actions')+' on '+fmtDT(lb.time)+'. Scores were updated automatically.':'Every scanned file is already in good shape.')+'</p></div><span class="spacer"></span>'+
@@ -947,7 +1036,9 @@
           tile('Overall clutter',Math.round(now.clutter),Math.round(after.clutter),v=>v,false)+
           tile('Duplicate space',now.dupMB,after.dupMB,v=>v?fmtMB(v):'0 MB',false)+
         '</div><div class="muted" style="font-size:11px">Estimated after applying the selected actions</div></div>'+
-      '<div class="section-h">📋 Review each action<span class="aside">Untick a file or a whole group to leave it out</span></div><div class="card">'+
+      '<div class="section-h">📋 Review each action<span class="aside">Untick a file or a whole group to leave it out</span></div>'+
+      '<div class="tools">'+catFilter(ui.recCat,catCounts(allOps.map(op=>op.f)),'setRecCat')+'<span class="muted" style="font-size:12px">'+(ui.recCat!=='all'?'Only '+CATS[ui.recCat].label.toLowerCase()+' are shown and applied':settings.prio.length?'Listed first: '+settings.prio.map(k=>CATS[k].label).join(', '):'')+'</span></div>'+
+      (all.length?'':'<div class="card"><div class="empty">No recommended actions for this file type.</div></div>')+'<div class="card">'+
       PLAN_ORDER.map(a=>{ const list=all.filter(op=>op.a===a); if(!list.length) return '';
         const on=ui.inc[a]!==false, mb=list.reduce((s,op)=>s+op.f.mb,0), picked=list.filter(op=>!ui.skip.has(opKey(a,op.f))).length;
         return '<div class="plan-grp'+(on?'':' off')+'"><label class="plan-h"><input type="checkbox" data-inc="'+a+'" '+(on?'checked':'')+' aria-label="Include '+PLAN_INFO[a].title+'">'+actTag(a)+
@@ -993,11 +1084,13 @@
   /* ---------- manual review (Settings → Recommendations → Manual review) ---------- */
   function renderRecsManual(){
     const st=stats(), P=$('recs');
-    const ren=st.recs.filter(f=>f.rec.a==='rename').sort((a,b)=>a.score-b.score);
-    const keep=st.recs.filter(f=>f.rec.a==='keep'&&f.rec.rule==='R2');
+    const inCat=f=>ui.recCat==='all'||f.cat===ui.recCat;
+    const ren=st.recs.filter(f=>f.rec.a==='rename'&&inCat(f)).sort((a,b)=>prioRank(a)-prioRank(b)||a.score-b.score);
+    const keep=st.recs.filter(f=>f.rec.a==='keep'&&f.rec.rule==='R2'&&inCat(f));
     const dism=st.act.filter(f=>f.dismissed&&f.rec.a);
     ui.recSel=new Set([...ui.recSel].filter(id=>ren.some(f=>f.id===id)));
     P.innerHTML=
+      '<div class="tools">'+catFilter(ui.recCat,catCounts(st.recs.filter(f=>f.rec.a==='rename'||(f.rec.a==='keep'&&f.rec.rule==='R2'))),'setRecCat')+'</div>'+
       '<p class="lead"><b>Manual review is on.</b> Each recommendation is derived from the file’s predicted retrieval risk and detected indicators. Review the suggested filename, edit it if needed, then confirm — a confirmation dialog always appears before any change.</p>'+
       '<div class="section-h">🏷️ Rename suggestions <span class="muted" style="text-transform:none;letter-spacing:0">('+ren.length+')</span><span style="text-transform:none;letter-spacing:0">'+safetyPill('rename')+'</span><span class="aside">'+
         (ren.length?'<button class="btn primary xs" '+(ui.recSel.size?'':'disabled')+' onclick="requestRename([...ui.recSel].map(i=>FS[i]))">Confirm selected ('+ui.recSel.size+')</button>':'')+'</span></div>'+
@@ -1156,31 +1249,51 @@
     if(k==='findability'){
       const rows=[...st.act].sort((a,b)=>a.score-b.score), band={good:0,fair:0,poor:0}; rows.forEach(f=>band[fBand(f.score)]++);
       return {tiles:[['Files',st.n],['Avg findability',Math.round(st.avgF)],['Good (≥ 70)',band.good],['Fair (45–69)',band.fair],['Poor (< 45)',band.poor]],
-        head:['File','Findability','Indicators','Retrieval risk'],
-        rows:rows.map(f=>['<div class="fname" style="max-width:240px">'+esc(f.name)+'</div><div class="fpath" style="max-width:240px">'+esc(shortDir(f.dir))+'</div>',scorePill(f.score),'<div style="min-width:220px">'+indChips(f)+'</div>','<span style="white-space:nowrap">'+riskPill(f)+'</span>']),
-        csv:[['File','Folder','Findability','D','T','C','P','Indicators','Retrieval risk','Confidence']].concat(rows.map(f=>[f.name,ROOT+'\\'+f.dir,f.score,f.comp.d,f.comp.t,f.comp.c,f.comp.p,f.ind.map(i=>i[0]).join('; '),RISK[f.risk].label,f.conf.toFixed(2)])),
+        head:['File','Type','Findability','Indicators','Retrieval risk'],
+        rows:rows.map(f=>['<div class="fname" style="max-width:240px">'+esc(f.name)+'</div><div class="fpath" style="max-width:240px">'+esc(shortDir(f.dir))+'</div>','<span style="white-space:nowrap">'+catLabel(f.cat)+'</span>',scorePill(f.score),'<div style="min-width:220px">'+indChips(f)+'</div>','<span style="white-space:nowrap">'+riskPill(f)+'</span>']),
+        csv:[['File','Folder','Type','Findability','D','T','C','P','Indicators','Retrieval risk','Confidence']].concat(rows.map(f=>[f.name,ROOT+'\\'+f.dir,CATS[f.cat].label,f.score,f.comp.d,f.comp.t,f.comp.c,f.comp.p,f.ind.map(i=>i[0]).join('; '),RISK[f.risk].label,f.conf.toFixed(2)])),
         limit:15,note:'Findability = '+FW.d+'·D + '+FW.t+'·T + '+FW.c+'·C + '+FW.p+'·P (placeholder weights).'};
     }
     if(k==='risk'){
-      const rows=st.act.filter(f=>f.risk!=='F').sort((a,b)=>({L:0,U:1}[a.risk]-{L:0,U:1}[b.risk])||a.score-b.score);
+      const fo=ui.rptFocus, only=fo&&fo.type==='risk'?fo.k:null;
+      const rows=st.act.filter(f=>only?f.risk===only:f.risk!=='F').sort((a,b)=>({L:0,U:1,F:2}[a.risk]-{L:0,U:1,F:2}[b.risk])||a.score-b.score);
+      const hit=fo&&fo.type==='file'?rows.findIndex(f=>f.id===fo.id):-1, ff=hit>=0?rows[hit]:null;
       const pct=c=>st.n?Math.round(c/st.n*100)+'%':'0%';
       return {tiles:[['Files',st.n],['Findable',st.risk.F+' · '+pct(st.risk.F)],['Uncertain',st.risk.U+' · '+pct(st.risk.U)],['Likely Lost',st.risk.L+' · '+pct(st.risk.L)]],
-        stack:true,head:['At-risk file','Folder','Findability','Predicted risk · confidence','Recommended action'],
+        stack:true,head:[only?RISK[only].label+' file':'At-risk file','Folder','Findability','Predicted risk · confidence','Recommended action'],focusRow:hit,
+        focusHtml:ff?'<div class="focus-panel" data-focus-target><h3>'+esc(ff.name)+' <span class="muted" style="font-weight:600;font-size:12px">· '+esc(ROOT+'\\'+ff.dir)+'</span></h3>'+explainFile(ff)+'</div>':'',
+        focusLabel:only?RISK[only].label+' files':ff?ff.name:'',
         rows:rows.map(f=>['<div class="fname">'+esc(f.name)+'</div>','<span class="fpath">'+esc(shortDir(f.dir))+'</span>',scorePill(f.score),'<span style="white-space:nowrap">'+riskPill(f)+'</span>',actTag(f.dismissed?null:f.rec.a)]),
         csv:[['File','Folder','Findability','Retrieval risk','Confidence','Recommended action']].concat(st.act.map(f=>[f.name,ROOT+'\\'+f.dir,f.score,RISK[f.risk].label,f.conf.toFixed(2),f.rec.a||''])),
         note:'Classes: Findable, Uncertain, Likely Lost. Below '+CONF_MIN*100+'% confidence the recommended action defaults to Keep.'};
     }
     if(k==='clutter'){
+      const fo=ui.rptFocus, fdir=fo&&fo.type==='folder'?fo.dir:null, ffo=fdir?FOLDERS.find(x=>x.dir===fdir):null;
       // duplicate groups: files with identical SHA-256 content, original first (TC-SAF-03)
       const groups=st.act.filter(f=>f.copies&&f.copies.length);
-      const dupHtml='<h3 class="doc-sub">Duplicate groups <span class="muted" style="font-weight:600">· '+plural(groups.length,'groups')+' · '+plural(st.dupCopies.length,'copies')+'</span></h3>'+
+      const dupHtml='<h3 class="doc-sub"'+(fo&&fo.type==='dups'?' data-focus-target':'')+'>Duplicate groups <span class="muted" style="font-weight:600">· '+plural(groups.length,'groups')+' · '+plural(st.dupCopies.length,'copies')+'</span></h3>'+
         '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SHA-256</th><th>File</th><th>Folder</th><th class="num">Size</th><th>Role</th></tr></thead><tbody>'+
         (groups.length?groups.map(o=>[o,...o.copies].map((f,i)=>'<tr'+(i===0?' class="grp-first"':'')+'><td class="mono" style="font-size:11px;white-space:nowrap">'+(i===0?fakeHash(o.h):'')+'</td>'+
           '<td><div class="fname">'+esc(f.name)+'</div></td><td><span class="fpath">'+esc(shortDir(f.dir))+'</span></td><td class="num">'+fmtMB(f.mb)+'</td>'+
           '<td>'+(i===0?'<span class="pill good">Original · keep</span>':'<span class="tag delete">Copy</span>')+'</td></tr>').join('')).join('')
           :'<tr><td colspan="5" class="empty">No duplicate files.</td></tr>')+'</tbody></table></div>';
+      // unused files: shown when opened from the Dashboard's unused figures
+      const unusedHtml=fo&&fo.type==='unused'?'<h3 class="doc-sub" data-focus-target>Unused files <span class="muted" style="font-weight:600">· '+plural(st.unused.length,'files')+' not modified for '+UNUSED_MONTHS+'+ months</span></h3>'+
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>File</th><th>Folder</th><th class="num">Last used</th><th class="num">Size</th><th>Recommended action</th></tr></thead><tbody>'+
+        [...st.unused].sort((a,b)=>b.u-a.u).map(f=>'<tr><td><div class="fname">'+esc(f.name)+'</div></td><td><span class="fpath">'+esc(shortDir(f.dir))+'</span></td><td class="num">'+f.u+' months ago</td><td class="num">'+fmtMB(f.mb)+'</td><td>'+actTag(f.dismissed?null:f.rec.a)+'</td></tr>').join('')+
+        '</tbody></table></div>':'';
+      const folderHtml=ffo?'<div class="focus-panel folder" data-focus-target><h3>'+esc(ROOT+'\\'+ffo.dir)+' <span class="muted" style="font-weight:600;font-size:12px">· clutter '+ffo.clutter+' ('+cBand(ffo.clutter).label+')</span></h3>'+explainFolder(ffo)+
+        '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>File in this folder</th><th>Findability</th><th>Predicted risk</th><th>Indicators</th></tr></thead><tbody>'+
+        ffo.files.map(f=>'<tr><td><div class="fname">'+esc(f.name)+'</div></td><td>'+scorePill(f.score)+'</td><td><span style="white-space:nowrap">'+riskPill(f)+'</span></td><td><div style="min-width:200px">'+indChips(f)+'</div></td></tr>').join('')+
+        '</tbody></table></div></div>':'';
+      const cats=CAT_ORDER.map(k=>{ const fs=st.act.filter(f=>f.cat===k); return {k,n:fs.length,mb:fs.reduce((a,f)=>a+f.mb,0),risk:fs.filter(f=>f.risk!=='F').length,rec:fs.filter(f=>f.dupCopy&&f.rec.a==='delete').reduce((a,f)=>a+f.mb,0)}; }).filter(c=>c.n);
+      const catHtml='<h3 class="doc-sub">By file type <span class="muted" style="font-weight:600">· recoverable space is freed once the Recycle Bin is emptied</span></h3>'+
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Type</th><th class="num">Files</th><th class="num">Size</th><th class="num">At risk</th><th class="num">Recoverable</th></tr></thead><tbody>'+
+        cats.map(c=>'<tr><td>'+catLabel(c.k)+(settings.protect.includes(c.k)?' <span class="pill safe">🛡 Protected</span>':'')+'</td><td class="num">'+c.n+'</td><td class="num">'+fmtMB(c.mb)+'</td><td class="num">'+c.risk+'</td><td class="num">'+(c.rec?fmtMB(c.rec):'—')+'</td></tr>').join('')+'</tbody></table></div>';
+      const catCsv=[[],['By file type'],['Type','Files','Size (MB)','At risk','Recoverable (MB)']].concat(cats.map(c=>[CATS[c.k].label,c.n,+c.mb.toFixed(2),c.risk,+c.rec.toFixed(2)]));
       const dupCsv=[[],['Duplicate groups'],['SHA-256','File','Folder','Size (MB)','Role']].concat(groups.flatMap(o=>[o,...o.copies].map((f,i)=>[fakeHash(o.h),f.name,ROOT+'\\'+f.dir,f.mb,i===0?'Original':'Copy'])));
-      return {extra:dupHtml,extraCsv:dupCsv,tiles:[['Overall clutter',Math.round(st.clutter)+' · '+cBand(st.clutter).label],['Folders',st.folders],['Duplicate copies',st.dupCopies.length+' · '+fmtMB(st.dupMB)],['Unused files',st.unused.length],['Folders deeper than '+DEPTH_MAX,st.deep]],
+      return {extra:catHtml+dupHtml+unusedHtml,extraCsv:catCsv.concat(dupCsv),focusHtml:folderHtml,focusRow:ffo?FOLDERS.indexOf(ffo):-1,
+        focusLabel:ffo?ROOT+'\\'+ffo.dir:fo&&fo.type==='dups'?'Duplicate files':fo&&fo.type==='unused'?'Unused files':'',tiles:[['Overall clutter',Math.round(st.clutter)+' · '+cBand(st.clutter).label],['Folders',st.folders],['Duplicate copies',st.dupCopies.length+' · '+fmtMB(st.dupMB)],['Unused files',st.unused.length],['Folders deeper than '+DEPTH_MAX,st.deep]],
         head:['Folder','Files','Depth','Duplicates','Unused','Avg findability','Clutter score'],
         rows:FOLDERS.map(fo=>['<span class="fpath" style="color:var(--ink-2);font-size:11.5px;max-width:340px;display:block" title="'+esc(ROOT+'\\'+fo.dir)+'">'+esc(ROOT+'\\'+fo.dir)+'</span>',fo.n,fo.dep,fo.dup,fo.un,scorePill(Math.round(fo.avgF)),clutterPill(fo.clutter)]),
         csv:[['Folder','Files','Depth','Duplicates','Unused','Avg findability','Clutter score','Level']].concat(FOLDERS.map(fo=>[ROOT+'\\'+fo.dir,fo.n,fo.dep,fo.dup,fo.un,Math.round(fo.avgF),fo.clutter,cBand(fo.clutter).label])),
@@ -1196,14 +1309,16 @@
   function renderReports(){
     const k=ui.rpt, d=reportData(k), st=stats(), P=$('reports');
     P.innerHTML='<p class="lead">Four reports built from the latest scan and your action log. Export any of them as CSV or PDF.</p>'+
-      '<div class="rpt-bar"><div class="seg" role="group">'+Object.entries(REPORTS).map(([key,t])=>'<button aria-pressed="'+(k===key)+'" onclick="ui.rpt=\''+key+'\';renderReports()">'+t.replace(' Report','')+'</button>').join('')+'</div><span class="spacer"></span>'+
+      (d.focusLabel?'<div class="focusbar">🔎 <span>Opened from the Dashboard: <b>'+esc(d.focusLabel)+'</b></span><span class="spacer"></span><button class="btn ghost sm" onclick="ui.rptFocus=null;renderReports()">Show the full report</button></div>':'')+
+      '<div class="rpt-bar"><div class="seg" role="group">'+Object.entries(REPORTS).map(([key,t])=>'<button aria-pressed="'+(k===key)+'" onclick="ui.rpt=\''+key+'\';ui.rptFocus=null;renderReports()">'+t.replace(' Report','')+'</button>').join('')+'</div><span class="spacer"></span>'+
       '<button class="btn ghost sm" onclick="exportCSV()">⬇ Export CSV</button><button class="btn ghost sm" onclick="exportPDF()">⬇ Export PDF</button></div>'+
       '<div class="card doc" id="rpt-doc"><div class="doc-h"><div class="dl">C</div><div><h2>'+REPORTS[k]+'</h2><p>ClutterScope · '+S.roots.map(r=>ROOT+'\\'+r).join(', ')+'</p></div>'+
         '<div class="dm">Scan: '+fmtDT(S.date)+'<br>'+plural(st.n,'files')+' · '+plural(st.folders,'folders')+'<br>Generated: '+fmtDT(new Date())+'</div></div>'+
         '<div class="tiles">'+d.tiles.map(t=>'<div class="tile"><span>'+t[0]+'</span><b>'+t[1]+'</b></div>').join('')+'</div>'+
+        (d.focusHtml||'')+
         (d.stack?'<div class="stack">'+['F','U','L'].map(r=>'<i style="width:'+(st.n?st.risk[r]/st.n*100:0)+'%;background:'+RISK[r].color+'"></i>').join('')+'</div>':'')+
         '<div class="tbl-wrap"><table class="tbl"><thead><tr>'+d.head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
-        (d.rows.length?(d.limit&&!ui.rptAll?d.rows.slice(0,d.limit):d.rows).map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+d.head.length+'" class="empty">'+(k==='action'?'No actions performed yet.':'No files at risk.')+'</td></tr>')+
+        (d.rows.length?(d.limit&&!ui.rptAll?d.rows.slice(0,d.limit):d.rows).map((r,i)=>'<tr'+(i===d.focusRow?' class="focus"'+(d.focusHtml?'':' data-focus-target'):'')+'>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+d.head.length+'" class="empty">'+(k==='action'?'No actions performed yet.':'No files at risk.')+'</td></tr>')+
         '</tbody></table></div>'+
         (d.limit&&d.rows.length>d.limit?'<div class="rpt-more">'+(ui.rptAll?'Showing all '+d.rows.length+' files':'Showing the '+d.limit+' lowest-scoring of '+d.rows.length+' files · the full list is included in the CSV export')+
           ' <button class="link rpt-more-btn" onclick="ui.rptAll=!ui.rptAll;renderReports()">'+(ui.rptAll?'Show fewer':'Show all '+d.rows.length)+'</button></div>':'')+
@@ -1230,20 +1345,32 @@
         '<p>'+(settings.recMode==='manual'?'<b>Manual review</b> — go through each recommendation one at a time and confirm or cancel it.':'<b>Review &amp; apply</b> — every recommended action is listed with its reason; untick any you don’t want or edit a suggested name, then apply the selected actions in one confirmed step.')+'</p></div>'+
         '<div class="seg" role="group" aria-label="Recommendation mode">'+[['auto','Review &amp; apply'],['manual','Manual review']].map(m=>
           '<button aria-pressed="'+(settings.recMode===m[0])+'" onclick="setRecMode(\''+m[0]+'\')">'+m[1]+'</button>').join('')+'</div></div></div>'+
+      '<div class="section-h">Cleanup preferences <span class="aside">Optional · preferences never add actions</span></div><div class="card">'+
+        [['⭐','prio','List these file types first','Their recommendations appear at the top of the list'],
+         ['🛡','protect','Protect these file types','Never suggest Delete or Archive for these types (Rename can still be suggested)']].map(r=>
+          '<div class="set-row"><div class="si">'+r[0]+'</div><div style="flex:1;min-width:220px"><h4>'+r[2]+'</h4><p>'+r[3]+'</p></div>'+
+          '<div class="seg multi" role="group" aria-label="'+r[2]+'">'+CAT_ORDER.map(k=>'<button aria-pressed="'+settings[r[1]].includes(k)+'" data-pref="'+r[1]+':'+k+'" onclick="togglePref(\''+r[1]+'\',\''+k+'\')">'+catLabel(k)+'</button>').join('')+'</div></div>').join('')+'</div>'+
       '<div class="section-h">Safety <span class="aside">Required by design — cannot be turned off</span></div><div class="card">'+
         [['✅','Confirm before every action','A confirmation dialog appears before any rename, archive, delete or keep'],['♻','Deletions go to the Windows Recycle Bin','Files are never permanently erased'],
          ['📝','Action log with undo','Every action is recorded and can be reversed'],['🔐','Local processing, metadata only','Contents are hashed for duplicate detection but never stored, read or transmitted'],
          ['👤','No administrator rights needed','ClutterScope runs with standard user permissions']].map(r=>
           '<div class="set-row"><div class="si">'+r[0]+'</div><div><h4>'+r[1]+'</h4><p>'+r[2]+'</p></div><span class="spacer"></span><span class="lock">🔒 Always on</span></div>').join('')+'</div>'+
       '<div class="section-h">Detection & scoring <span class="aside">Placeholder values — subject to adviser review</span></div><div class="card tbl-wrap"><table class="tbl kv-tbl"><tbody>'+
-        [['Unused file threshold','≥ '+UNUSED_MONTHS+' months since last access or modification'],['Folder depth threshold','Nested beyond '+DEPTH_MAX+' levels'],['Duplicate detection','Identical SHA-256 content hash'],
+        [['Unused file threshold','≥ '+UNUSED_MONTHS+' months since the last modification (last access is used only where Windows records it)'],
+         ['File types','Assigned from the file extension: '+CAT_ORDER.map(k=>CATS[k].label).join(' · ')],
+         ['Storage scope','Local drives only · online-only cloud files (OneDrive, Google Drive) are skipped'],['Folder depth threshold','Nested beyond '+DEPTH_MAX+' levels'],['Duplicate detection','Identical SHA-256 content hash'],
          ['Findability weights','Descriptiveness '+FW.d+' · Distinguishing terms '+FW.t+' · Name collisions '+FW.c+' · Path context '+FW.p],
          ['Clutter weights','Duplicates '+CW.dup+' · Depth '+CW.depth+' · Unused '+CW.unused+' · Low findability '+CW.find],
          ['Retrieval risk','Findable · Uncertain · Likely Lost, predicted by a machine-learning classifier trained on retrieval-trial data (model chosen by comparing logistic regression, decision tree and random forest)'],['Low-confidence rule','Confidence below '+CONF_MIN*100+'% → Keep (no action)'],
-         ['Action rules','R1 duplicate copy → Delete · R2 low confidence → Keep · R3 at risk + naming issue → Rename · R4 unused → Archive · R5 otherwise → Keep']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+
+         ['Action rules','R1 duplicate copy → Delete · R2 low confidence → Keep · R3 at risk + naming issue → Rename · R4 unused → Archive · R5 otherwise → Keep · protected file types never get Delete or Archive']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+
       '</tbody></table></div>'+
       '<div class="section-h">Sample data</div><div class="card"><div class="set-row"><div class="si">↺</div><div><h4>Reset sample data</h4><p>Restore the demo file set and clear the action log</p></div><span class="spacer"></span><button class="btn ghost sm" onclick="resetDemo()">Reset</button></div></div>'+
       '<div class="section-h">About</div><div class="card"><div class="set-row"><div class="si">ℹ️</div><div><h4>ClutterScope v1.0 — UI mockup</h4><p>Windows 10 / 11 · Python, PySide6, scikit-learn, SQLite · 100% local processing — no file content or user data leaves this computer. Files, scores and predictions shown are simulated.</p></div></div></div>';
+  }
+  function togglePref(key,k){
+    const set=new Set(settings[key]); const on=!set.has(k); on?set.add(k):set.delete(k); settings[key]=CAT_ORDER.filter(x=>set.has(x)); saveSettings();
+    if(S) refresh(); else renderSettings();
+    toast(CATS[k].label+(key==='prio'?(on?' listed first':' no longer listed first'):(on?' protected from Delete and Archive':' no longer protected')));
   }
   function setRecMode(m){ settings.recMode=m; saveSettings(); updateBadges(); renderSettings(); toast(m==='manual'?'Manual review on — recommendations are reviewed one by one':'Review & apply on — review the listed actions, then apply the selected ones together'); }
   function resetDemo(){

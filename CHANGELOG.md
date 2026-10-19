@@ -2,6 +2,43 @@
 
 All notable changes to the ClutterScope UI mockup.
 
+## v2.5 — 2026-10-19
+
+Changes requested at the title defense.
+
+### Added
+- **File types.** Every file is grouped by its extension: Documents, Images, Videos, Audio, Archives or Others. Only the extension is used, so file contents are still never read.
+  - The Dashboard has a **By file type** card showing the size and at-risk files of each type. Clicking a type opens File Analysis filtered to it.
+  - File Analysis and Recommendations have a file-type filter. On Recommendations, only the shown type is applied.
+  - The Findability Report has a Type column, and the Clutter Report has a per-type table with the space that deleting duplicate copies would recover.
+- **Cleanup preferences** in Settings:
+  - **List these file types first:** their recommendations appear at the top.
+  - **Protect these file types:** Delete and Archive are never suggested for them. Rename can still be suggested.
+
+  Preferences only reorder or hold back recommendations; they never add an action.
+
+### Changed
+- Recommendations are listed by preference, then by predicted risk, then by size.
+- **Local storage only.** Online-only cloud files (OneDrive, Google Drive) are skipped and listed in the scan's exclusion log.
+- "Unused" now means not **modified** for 12 months or longer. The last-access date is used only where Windows records it.
+- Recoverable space is labelled as freed after the Recycle Bin is emptied.
+- Suggested filenames that aren't predefined use the year the file was last modified, not a fixed year.
+
+## v2.4 — 2026-10-12
+
+### Added
+- **Dashboard drill-down.** The Dashboard is a simplified summary, and clicking any card, bar segment or row opens the matching report focused on what was clicked:
+  - a cluttered folder opens the Clutter Report with that folder's score breakdown, its files and its row highlighted;
+  - a risk group (Findable, Uncertain or Likely Lost) opens the Retrieval-Risk Report listing only that group;
+  - a file opens the Retrieval-Risk Report with that file's explanation;
+  - duplicates and unused files open the Clutter Report at the duplicate groups or a list of unused files.
+
+  A bar at the top says where the report was opened from, and **Show the full report** returns to the normal view. The sidebar and report tabs always show the full report. Every clickable part works with the keyboard.
+- **Storage breakdown** on the Dashboard: a partition bar, like a disk manager, splitting the scanned size into duplicate copies, unused files and everything else.
+
+### Changed
+- The retrieval-risk bar is thicker, with gaps between segments, and each segment and legend row is clickable.
+
 ## v2.3 — 2026-10-10
 
 ### Changed
