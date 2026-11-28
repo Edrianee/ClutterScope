@@ -144,7 +144,13 @@ const navBtn = (id, t, k) => `<button class="nav" id="${id}" title="${t}"><svg v
 const extOf = n => n.split('.').pop().toLowerCase();
 const fmtSize = kb => kb >= 1024 ? (kb / 1024).toLocaleString('en-US', {maximumFractionDigits:1}) + ' MB' : kb.toLocaleString('en-US') + ' KB';
 const fmtDate = d => { const [y, m, dd] = d.split('-'); return `${+m}/${+dd}/${y}`; };
-const small = () => innerWidth < 900 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer:fine)').matches);
+// a computer-sized window and a mouse or touchpad (a tablet with a touchpad cover or mouse counts); '' when the device is fine
+function deviceProblem(){
+  const touch = navigator.maxTouchPoints > 0, pointer = !touch || matchMedia('(any-pointer: fine)').matches;
+  const tablet = touch && Math.min(screen.width, screen.height) >= 600 && Math.max(screen.width, screen.height) >= 900;   // phones are narrower than 600 on their short side
+  if(innerWidth < 900) return tablet ? 'turn' : 'narrow';
+  return pointer ? '' : 'pointer';
+}
 
 // ---------- consent, screening, code ----------
 function consent(){
@@ -190,13 +196,26 @@ function screening(){
       : a.took_survey !== 'No' ? 'The study cannot include people who answered the ClutterScope survey. If you are not sure, contact the researcher who invited you.'
       : a.took_test === 'Yes' ? 'Each person can take the test only once.' : '';
     if(why){ notEligible(why); return; }
-    if(small()){ tooSmall(); return; }
+    if(deviceProblem()){ deviceGate(screening); return; }
     if(DEMO){ startSession(DATA.assign[URL_CODE.replace(/^R/, 'P')] ? URL_CODE : 'P' + String(1 + Math.floor(Math.random() * 60)).padStart(2, '0'), a); return; }
     URL_CODE || !DATA.saveUrl ? enterCode(a) : claimCode(a);   // pilots and offline copies type a code; everyone else gets one automatically
   };
 }
-function tooSmall(){
-  app().innerHTML = `<div class="page"><h1>Please use a computer</h1><p>This test needs a desktop or laptop computer with a full-size browser window. Open the same link on one to take part.</p></div>`;
+let gateOff = null;
+function deviceGate(next){   // shown until the device works; rotating the tablet or attaching a mouse continues on its own
+  const draw = () => {
+    const p = deviceProblem();
+    if(!p){ gateOff(); next(); return; }
+    app().innerHTML = `<div class="page"><h1>${p === 'pointer' ? 'Connect a mouse or touchpad' : p === 'turn' ? 'Turn your tablet sideways' : 'Please use a computer'}</h1>${
+      p === 'pointer' ? '<p>The test uses double-click and right-click, like File Explorer on a computer, so it needs a mouse or a touchpad.</p><p>If your tablet has a keyboard cover with a touchpad, or you can connect a mouse, attach it now. This page continues on its own. Otherwise, open the same link on a laptop or desktop computer.</p>'
+      : p === 'turn' ? '<p>The test needs a wide screen. Turn your tablet sideways (landscape) and make the browser full-screen. This page continues on its own.</p><p>You will also need a mouse or a touchpad. Otherwise, open the same link on a laptop or desktop computer.</p>'
+      : '<p>This test needs a laptop or desktop computer with a mouse or touchpad. Phones cannot be used.</p><p>Open the same link on a computer to take part. Nothing has been recorded.</p>'}</div>`;
+  };
+  const mq = matchMedia('(any-pointer: fine)');
+  if(gateOff) gateOff();
+  addEventListener('resize', draw); if(mq.addEventListener) mq.addEventListener('change', draw);
+  gateOff = () => { removeEventListener('resize', draw); if(mq.removeEventListener) mq.removeEventListener('change', draw); gateOff = null; };
+  draw();
 }
 async function claimCode(profile){
   app().innerHTML = `<div class="page"><h1>Setting up your session</h1><p>Getting your participant number…</p><div class="err" id="e"></div></div>`;
@@ -666,9 +685,13 @@ if(DEMO){
   document.body.insertBefore(bar, $('#app'));
   $('#demo-restart').onclick = () => { if(tickId) clearInterval(tickId); X = null; store.clear(); S = null; saveState = {text:'', bad:false}; consent(); };
 }
-S = store.load();
 const FINISHED = (() => { try{ return localStorage.getItem(FIN_KEY); }catch(e){ return null; } })();
-if(S && S.code){ const list = DATA.assign[S.code.replace(/^R/, 'P')]; (list && JSON.stringify(list) === JSON.stringify(S.list)) ? resume() : outdated(); }
-else if(FINISHED && !URL_CODE && !DEMO){ S = null; finishedBefore(FINISHED); }
-else { S = null; consent(); }
+function boot(){
+  S = store.load();
+  if(deviceProblem()){ deviceGate(boot); return; }   // checked as soon as the link opens
+  if(S && S.code){ const list = DATA.assign[S.code.replace(/^R/, 'P')]; (list && JSON.stringify(list) === JSON.stringify(S.list)) ? resume() : outdated(); }
+  else if(FINISHED && !URL_CODE && !DEMO){ S = null; finishedBefore(FINISHED); }
+  else { S = null; consent(); }
+}
+boot();
 </script></body></html>
