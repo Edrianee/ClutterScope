@@ -411,12 +411,12 @@ function editAddress(){
 function drawList(){
   const [key, dir] = X.sort, by = {name:(a, b) => cmp(a.filename, b.filename), date:(a, b) => a.modified.localeCompare(b.modified), type:(a, b) => cmp(a.type, b.type), size:(a, b) => a.size_kb - b.size_kb}[key];
   const files = (X.results || X.cur.files).slice().sort((a, b) => dir * by(a, b) || cmp(a.filename, b.filename));
-  const folders = X.results ? [] : X.cur.folders.slice().sort((a, b) => key === 'name' ? dir * cmp(a.name, b.name) : cmp(a.name, b.name));
+  const folders = (X.results ? X.dirResults || [] : X.cur.folders).slice().sort((a, b) => key === 'name' ? dir * cmp(a.name, b.name) : cmp(a.name, b.name));
   X.view = folders.map(f => ({k:'dir:' + f.path, f})).concat(files.map(e => ({k:e.file_id, e})));
   const head = (k, t, w) => `<th data-k="${k}" style="width:${w}">${t}${key === k ? (dir > 0 ? ' ˄' : ' ˅') : ''}</th>`;
   const sr = !!X.results;
   $('#list').innerHTML = `<table><thead><tr>${head('name', 'Name', sr ? '36%' : '44%')}${sr ? '<th style="width:28%">Folder</th>' : ''}${head('date', 'Date modified', sr ? '14%' : '20%')}${sr ? '' : head('type', 'Type', '24%')}${head('size', 'Size', '12%')}</tr></thead><tbody>
-    ${folders.map(f => `<tr class="item ${X.sel === 'dir:' + f.path ? 'sel' : ''}" data-k="dir:${esc(f.path)}"><td>${icon(f.name === 'Data (D:)' ? 'drive' : 'folder')}${esc(f.name)}</td><td class="dim"></td><td class="dim">${f.name === 'Data (D:)' ? 'Local Disk' : 'File folder'}</td><td></td></tr>`).join('')}
+    ${folders.map(f => `<tr class="item ${X.sel === 'dir:' + f.path ? 'sel' : ''}" data-k="dir:${esc(f.path)}"><td>${icon(f.name === 'Data (D:)' ? 'drive' : 'folder')}${esc(f.name)}</td>${sr ? `<td class="dim" title="${esc(f.path)}">${esc(f.path.slice(0, Math.max(0, f.path.lastIndexOf('\\'))))}</td><td class="dim"></td>` : `<td class="dim"></td><td class="dim">${f.name === 'Data (D:)' ? 'Local Disk' : 'File folder'}</td>`}<td></td></tr>`).join('')}
     ${files.map(e => `<tr class="item ${X.sel === e.file_id ? 'sel' : ''}" data-k="${e.file_id}"><td title="${esc(e.filename)}">${icon(extOf(e.filename))}${esc(e.filename)}</td>
       ${sr ? `<td class="dim" title="${esc(e.folder)}">${esc(e.folder)}</td><td class="dim">${fmtDate(e.modified)}</td>` : `<td class="dim">${fmtDate(e.modified)}</td><td class="dim">${esc(e.type)}</td>`}<td class="dim" style="text-align:right">${fmtSize(e.size_kb)}</td></tr>`).join('')}
     </tbody></table>${!X.view.length ? `<div class="empty">${sr ? 'No items match your search.' : 'This folder is empty.'}</div>` : ''}`;
@@ -462,8 +462,9 @@ function runSearch(raw){
   if(last !== undefined && now - (X.lastQueryAt || 0) < 4000 && (q.toLowerCase().startsWith(last.toLowerCase()) || last.toLowerCase().startsWith(q.toLowerCase()))) X.queries[X.queries.length - 1] = q.replace(/\|/g, ' ');
   else X.queries.push(q.replace(/\|/g, ' '));
   X.lastQueryAt = now;
-  // like Windows, search covers the current folder and everything inside it, by filename
+  // like Windows, search covers the current folder and everything inside it, by file and folder name
   X.results = Object.values(X.drive.byId).filter(e => (!scope || e.folder === scope || e.folder.startsWith(scope + '\\')) && terms.every(t => e.filename.toLowerCase().includes(t)));
+  X.dirResults = Object.values(X.drive.map).filter(f => f.path && f !== X.cur && (!scope || f.path.startsWith(scope + '\\')) && terms.every(t => f.name.toLowerCase().includes(t)));
   X.sel = null; say(''); draw(); checkStep();
 }
 function clearSearch(){ clearTimeout(searchTimer); X.results = null; X.query = ''; X.sel = null; $('#q').value = ''; $('#qx').hidden = true; draw(); }
