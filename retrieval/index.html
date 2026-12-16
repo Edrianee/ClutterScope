@@ -80,6 +80,10 @@
   .dialog h3{margin:0 0 12px;font-size:15px;font-weight:600}.dialog dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.dialog dt{color:var(--quiet)}.dialog dd{margin:0;word-break:break-all}
   .ready{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
   .card{max-width:640px;text-align:center}.card .big{font-size:20px;font-weight:600;margin:10px 0 20px}
+  .result{display:flex;gap:14px;align-items:center;text-align:left;background:var(--pane);border:1px solid var(--line2);border-left:4px solid var(--accent);border-radius:8px;padding:12px 18px;margin:0 0 24px}
+  .result .mark{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--btnfg);font-size:18px;font-weight:700}
+  .result b{display:block;font-size:17px}.result .sub{color:var(--quiet);font-size:13.5px}
+  .result.found{border-left-color:var(--good)}.result.found .mark{background:var(--good)}
   .done-code{font:600 22px Consolas,monospace;letter-spacing:1px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;padding:8px 14px;display:inline-block;user-select:all}
 </style></head>
 <body><div id="app"></div>
@@ -303,13 +307,29 @@ function tutorialDone(){
     <div class="row"><button class="btn" id="go">Start the practice</button></div></div>`;
   $('#go').onclick = ready;
 }
+// How the last task ended, shown once at the top of the next screen: no extra click, and the same words for everyone.
+// It never shows the file's name or place, which could help with a later task.
+const RESULT = {
+  found:{mark:'✓', title:'Great, you found it!', sub:'Nice work.'},
+  gave_up:{mark:'→', title:'That\'s okay.', sub:'Giving up is a normal and useful answer. We are testing the files, not you.'},
+  timeout:{mark:'⏱', title:'Time\'s up, and that\'s okay.', sub:`The ${LIMIT} seconds ended before the file was found. We are testing the files, not you.`}
+};
+let lastOutcome = null;
+function resultNote(){
+  const o = lastOutcome, r = RESULT[o]; lastOutcome = null;
+  return r ? `<div class="result ${o}" id="result" role="status"><span class="mark" aria-hidden="true">${r.mark}</span><span><b>${r.title}</b><span class="sub">${r.sub}</span></span></div>` : '';
+}
+const KEY_PAUSE_MS = 1200;   // a key still being pressed when a task ends must not start the next one
 function ready(){
-  const p = S.phase === 'practice', task = currentTask();
-  app().innerHTML = `<div class="app">${statusBar()}<div class="ready"><div class="card">
+  const p = S.phase === 'practice', task = currentTask(), note = resultNote(), keysFrom = note ? performance.now() + KEY_PAUSE_MS : 0;
+  app().innerHTML = `<div class="app">${statusBar()}<div class="ready"><div class="card">${note}
     <div class="note">${p ? `Practice ${S.practice + 1} of ${DATA.practiceTasks.length}` : `Task ${S.idx + 1} of ${S.list.length}`}</div>
     <div class="big">${esc(task.description)}</div><button class="btn" id="go">Start</button>
     <p class="note">The 60 seconds begin when you press Start. You can also press <kbd>Enter</kbd>.</p></div></div></div>`;
-  $('#go').onclick = startTask; $('#go').focus();
+  const go = $('#go');
+  go.onclick = startTask;
+  go.onkeydown = go.onkeyup = e => { if((e.key === 'Enter' || e.key === ' ') && (e.repeat || performance.now() < keysFrom)) e.preventDefault(); };
+  go.focus();
 }
 const statusBar = () => `<div class="foot" style="border-top:0;border-bottom:1px solid var(--line)"><span class="msg"></span>
   <span class="status ${saveState.bad ? 'bad' : ''}" id="saveline">${esc(saveState.text)}</span><button class="link" onclick="downloadCSV()">Download backup</button></div>`;
@@ -579,7 +599,8 @@ function tick(){
 }
 function finish(outcome){
   if(X.done) return;
-  X.done = true; clearInterval(tickId); closeMenu(); awayEnd();
+  X.done = true; clearInterval(tickId); closeMenu(); awayEnd(); lastOutcome = outcome;
+  const box = $('.dialog'); if(box) box.remove();   // an open Help or Properties box must not cover the message
   const seconds = outcome === 'timeout' ? LIMIT : Math.min(LIMIT, Math.round((performance.now() - X.t0) / 1000));
   if(S.phase === 'practice'){
     S.practice++;
@@ -594,13 +615,13 @@ function finish(outcome){
   if(S.idx === breakAfter()) pause(); else ready();
 }
 function practiceDone(){
-  app().innerHTML = `<div class="page"><h1>Practice complete</h1><p>The ${S.list.length} real tasks start now. Each one is recorded.</p>
+  app().innerHTML = `<div class="page">${resultNote()}<h1>Practice complete</h1><p>The ${S.list.length} real tasks start now. Each one is recorded.</p>
     <ul><li>Work on your own, without help from anyone.</li><li>Stay on this page until you finish. Leaving the page is recorded.</li><li>Remember: giving up is a useful answer.</li></ul>
     <div class="row"><button class="btn" id="go">Start the tasks</button></div></div>`;
   $('#go').onclick = ready;
 }
 function pause(){
-  app().innerHTML = `<div class="page"><h1>Take a short break</h1><p>You are halfway through. Rest for a moment, then continue when you are ready.</p>
+  app().innerHTML = `<div class="page">${resultNote()}<h1>Take a short break</h1><p>You are halfway through. Rest for a moment, then continue when you are ready.</p>
     <div class="row"><button class="btn" id="go">Continue</button></div></div>`;
   $('#go').onclick = ready;
 }
@@ -611,7 +632,7 @@ function completionCode(){
 function done(){
   if(!DEMO){ try{ localStorage.setItem(FIN_KEY, S.code); }catch(e){} }   // one session per browser for invited participants
   const f = S.rows.filter(r => r.found).length;
-  app().innerHTML = `<div class="page"><h1>Thank you</h1><p>You have finished all the tasks. Thank you for helping with this study.</p>
+  app().innerHTML = `<div class="page">${resultNote()}<h1>Thank you</h1><p>You have finished all the tasks. Thank you for helping with this study.</p>
     <p>Send this completion code to the researcher who invited you:</p><p><span class="done-code" id="ccode">${esc(S.profile.completion_code || completionCode())}</span></p>
     <p class="status ${saveState.bad ? 'bad' : ''}" id="saveline">${esc(saveState.text)}</p>
     <p class="note" id="rows">Participant ${esc(S.code)}: ${S.rows.length} tasks recorded, ${f} found.</p>
@@ -684,7 +705,7 @@ if(DEMO){
   const bar = document.createElement('div'); bar.className = 'demo-bar'; bar.setAttribute('role', 'note');
   bar.innerHTML = '<b>Team test.</b><span style="flex:1">Nothing is saved, and no participant number is used. Not for participants.</span><button id="demo-restart">Restart</button>';
   document.body.insertBefore(bar, $('#app'));
-  $('#demo-restart').onclick = () => { if(tickId) clearInterval(tickId); X = null; store.clear(); S = null; saveState = {text:'', bad:false}; consent(); };
+  $('#demo-restart').onclick = () => { if(tickId) clearInterval(tickId); X = null; lastOutcome = null; store.clear(); S = null; saveState = {text:'', bad:false}; consent(); };
 }
 const FINISHED = (() => { try{ return localStorage.getItem(FIN_KEY); }catch(e){ return null; } })();
 function boot(){
