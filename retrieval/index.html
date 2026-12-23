@@ -80,10 +80,13 @@
   .dialog h3{margin:0 0 12px;font-size:15px;font-weight:600}.dialog dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.dialog dt{color:var(--quiet)}.dialog dd{margin:0;word-break:break-all}
   .ready{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
   .card{max-width:640px;text-align:center}.card .big{font-size:20px;font-weight:600;margin:10px 0 20px}
-  .result{display:flex;gap:14px;align-items:center;text-align:left;background:var(--pane);border:1px solid var(--line2);border-left:4px solid var(--accent);border-radius:8px;padding:12px 18px;margin:0 0 24px}
-  .result .mark{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--btnfg);font-size:18px;font-weight:700}
-  .result b{display:block;font-size:17px}.result .sub{color:var(--quiet);font-size:13.5px}
-  .result.found{border-left-color:var(--good)}.result.found .mark{background:var(--good)}
+  .result{--c:var(--accent);position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-content:center;justify-items:center;text-align:center;gap:10px;padding:24px;border-top:10px solid var(--c);cursor:default}
+  .result.found{--c:var(--good)}.result.timeout{--c:#9a5b00}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .result.timeout{--c:#ffb454}} :root[data-theme="dark"] .result.timeout{--c:#ffb454}
+  .result .mark{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:var(--btnfg)}.result .mark svg{width:60px;height:60px}
+  .result b{font-size:40px;line-height:1.2;color:var(--c);margin-top:8px}.result .sub{font-size:18px;max-width:560px}
+  @media (prefers-reduced-motion: no-preference){.result .mark{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.6)}}}
+  .prev{display:inline-block;font-size:13px;color:var(--quiet);margin:0 0 18px}
   .done-code{font:600 22px Consolas,monospace;letter-spacing:1px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;padding:8px 14px;display:inline-block;user-select:all}
 </style></head>
 <body><div id="app"></div>
@@ -314,21 +317,28 @@ function tutorialDone(){
     <div class="row"><button class="btn" id="go">Start the practice</button></div></div>`;
   $('#go').onclick = ready;
 }
-// How the last task ended, shown once at the top of the next screen: no extra click, and the same words for everyone.
-// It never shows the file's name or place, which could help with a later task.
+// How the last task ended: fills the screen for a moment, then the next screen shows by itself. No extra click, the same
+// time for every result, and the same words for everyone. It never shows the file's name or place, which could help later.
+const ICON = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const RESULT = {
-  found:{mark:'✓', title:'Great, you found it!', sub:'Nice work.'},
-  gave_up:{mark:'→', title:'That\'s okay.', sub:'Giving up is a normal and useful answer. We are testing the files, not you.'},
-  timeout:{mark:'⏱', title:'Time\'s up, and that\'s okay.', sub:`The ${LIMIT} seconds ended before the file was found. We are testing the files, not you.`}
+  found:{mark:ICON('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), title:'You found it!', sub:'Great, that is the right file.', prev:'✓ Found'},
+  gave_up:{mark:ICON('<path d="M5 12h14M13 6l6 6-6 6"/>'), title:'Not found: you gave up', sub:'That\'s okay. It is a useful answer: we are testing the files, not you.', prev:'Not found (gave up)'},
+  timeout:{mark:ICON('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>'), title:'Not found: time\'s up', sub:'That\'s okay. It is a useful answer: we are testing the files, not you.', prev:'Not found (time\'s up)'}
 };
-let lastOutcome = null;
-function resultNote(){
-  const o = lastOutcome, r = RESULT[o]; lastOutcome = null;
-  return r ? `<div class="result ${o}" id="result" role="status"><span class="mark" aria-hidden="true">${r.mark}</span><span><b>${r.title}</b><span class="sub">${r.sub}</span></span></div>` : '';
+const RESULT_MS = 2200;   // also how long keys are ignored: one still being pressed when a task ends must not start the next task
+let lastOutcome = null, resultTimer = null;
+function hideResult(){ clearTimeout(resultTimer); const r = $('#result'); if(r) r.remove(); }
+function resultNote(){   // shows the result over the screen being drawn, and returns the small reminder line for that screen
+  const o = lastOutcome, r = RESULT[o]; lastOutcome = null; hideResult();
+  if(!r) return '';
+  const d = document.createElement('div'), t0 = performance.now(); d.id = 'result'; d.className = 'result ' + o; d.setAttribute('role', 'status');
+  d.innerHTML = `<span class="mark" aria-hidden="true">${r.mark}</span><b>${r.title}</b><span class="sub">${r.sub}</span>`;
+  d.onclick = () => { if(performance.now() - t0 > 600) hideResult(); };   // not the second half of a double-click
+  document.body.appendChild(d); resultTimer = setTimeout(hideResult, RESULT_MS);
+  return `<div class="prev">Previous task: ${r.prev}</div>`;
 }
-const KEY_PAUSE_MS = 1200;   // a key still being pressed when a task ends must not start the next one
 function ready(){
-  const p = S.phase === 'practice', task = currentTask(), note = resultNote(), keysFrom = note ? performance.now() + KEY_PAUSE_MS : 0;
+  const p = S.phase === 'practice', task = currentTask(), note = resultNote(), keysFrom = note ? performance.now() + RESULT_MS : 0;
   app().innerHTML = `<div class="app">${statusBar()}<div class="ready"><div class="card">${note}
     <div class="note">${p ? `Practice ${S.practice + 1} of ${DATA.practiceTasks.length}` : `Task ${S.idx + 1} of ${S.list.length}`}</div>
     <div class="big">${esc(task.description)}</div><button class="btn" id="go">Start</button>
@@ -349,6 +359,7 @@ function newExplorer(task, mode){
           sort:['name', 1], t0:performance.now(), folders:0, wrong:0, search:0, queries:[], lockedUntil:0, done:false, away:0, awayAt:null, view:[]};
 }
 function startTask(){
+  hideResult();
   X = newExplorer(currentTask(), S.phase === 'practice' ? 'practice' : 'task');
   if(X.mode === 'task'){ S.gap = S.lastEnd ? Math.max(0, Math.round((Date.now() - S.lastEnd) / 1000)) : 0; S.open = S.idx; store.save(); }
   explorer(); tickId = setInterval(tick, 200);
